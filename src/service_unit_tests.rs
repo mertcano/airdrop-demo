@@ -107,6 +107,40 @@ fn query_returns_http_errors() {
     assert_eq!(response.errors.len(), 1);
 }
 
+/// Tests if the service rejects a malformed Ethereum address without making an HTTP request.
+#[test]
+fn query_rejects_invalid_address() {
+    let service = create_service();
+    let request = async_graphql::Request::new(
+        r#"query { checkEligibility(address: "not-an-address", apiToken: "API token") }"#,
+    );
+
+    let response = service.handle_query(request).blocking_wait();
+
+    assert!(matches!(response.data, async_graphql::Value::Null));
+    assert_eq!(response.errors.len(), 1);
+    assert!(response.errors[0]
+        .message
+        .contains("valid 20-byte Ethereum address"));
+}
+
+/// Tests if the service rejects API-token control characters before building an HTTP request.
+#[test]
+fn query_rejects_api_token_control_character() {
+    let service = create_service();
+    let request = async_graphql::Request::new(
+        "query { checkEligibility(address: \"0x0000000000000000000000000000000000000000\", apiToken: \"bad\\n token\") }",
+    );
+
+    let response = service.handle_query(request).blocking_wait();
+
+    assert!(matches!(response.data, async_graphql::Value::Null));
+    assert_eq!(response.errors.len(), 1);
+    assert!(response.errors[0]
+        .message
+        .contains("invalid control character"));
+}
+
 /// Tests if a GraphQL mutation can be used to create an [`AirDropClaim`] operation.
 #[test]
 fn mutation_generates_air_drop_claim() {

@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use k256::ecdsa::SigningKey;
 use linera_sdk::{
     abis::fungible::{self, Account, FungibleResponse},
-    bcs,
+    bcs, serde_json,
     linera_base_types::{AccountOwner, Amount, ApplicationId, ChainId, CryptoHash, Destination},
     util::BlockingWait,
     views::View,
@@ -29,13 +29,17 @@ fn accepts_new_claim() {
     let destination_account = create_dummy_destination(0);
     let signature = sign_claim(&signing_key, application_id, destination_account);
 
-    let api_token = "API token".to_owned();
+    let api_token = "API \"token\"\n".to_owned();
+    let serialized_address = serde_json::to_string(&external_address.to_string())
+        .expect("Ethereum address serialization should be infallible");
+    let serialized_api_token =
+        serde_json::to_string(&api_token).expect("API token serialization should be infallible");
 
     contract.runtime.add_expected_service_query(
         application_id,
         async_graphql::Request::new(format!(
             "query {{ \
-                checkEligibility(address: \"{external_address}\", apiToken: \"{api_token}\") \
+                checkEligibility(address: {serialized_address}, apiToken: {serialized_api_token}) \
             }}"
         )),
         async_graphql::Response::new(IndexMap::from_iter([(

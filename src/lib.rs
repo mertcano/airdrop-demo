@@ -121,7 +121,7 @@ impl async_graphql::ScalarType for AirDropClaim {
             return Err(async_graphql::InputValueError::expected_type(value));
         };
 
-        if fields.len() != 2 {
+        if fields.len() != 3 {
             return Err(async_graphql::InputValueError::custom(
                 "`AirDropClaim` object must have exactly three fields: \
                 `signature`, `destination` and `apiToken`",
@@ -130,7 +130,7 @@ impl async_graphql::ScalarType for AirDropClaim {
 
         let Some(signature_value) = fields.swap_remove("signature") else {
             return Err(async_graphql::InputValueError::custom(
-                "`AirDropClaim` object is missing an `signature` field",
+                "`AirDropClaim` object is missing a `signature` field",
             ));
         };
 
@@ -148,7 +148,7 @@ impl async_graphql::ScalarType for AirDropClaim {
 
         let Some(destination_value) = fields.swap_remove("destination") else {
             return Err(async_graphql::InputValueError::custom(
-                "`AirDropClaim` object is missing an `destination` field",
+                "`AirDropClaim` object is missing a `destination` field",
             ));
         };
 
@@ -160,7 +160,7 @@ impl async_graphql::ScalarType for AirDropClaim {
 
         let Some(api_token_value) = fields.swap_remove("apiToken") else {
             return Err(async_graphql::InputValueError::custom(
-                "`AirDropClaim` object is missing an `signature` field",
+                "`AirDropClaim` object is missing an `apiToken` field",
             ));
         };
 
@@ -187,6 +187,11 @@ impl async_graphql::ScalarType for AirDropClaim {
         fields.insert(async_graphql::Name::new("signature"), signature);
         fields.insert(async_graphql::Name::new("destination"), destination);
 
+        fields.insert(
+            async_graphql::Name::new("apiToken"),
+            async_graphql::ScalarType::to_value(&self.api_token),
+        );
+
         async_graphql::Value::Object(fields)
     }
 }
@@ -195,3 +200,36 @@ impl async_graphql::ScalarType for AirDropClaim {
 ///
 /// [EIP-155]: https://eips.ethereum.org/EIPS/eip-155
 pub const ETHEREUM_MAINNET_CHAIN_ID: alloy_primitives::aliases::ChainId = 1;
+
+#[cfg(all(test, feature = "test"))]
+mod tests {
+    use k256::ecdsa::SigningKey;
+    use linera_sdk::{
+        abis::fungible::Account,
+        linera_base_types::{AccountOwner, ChainId, CryptoHash},
+    };
+    use rand::rngs::OsRng;
+
+    use super::{test_utils, AirDropClaim, ApplicationAbi};
+
+    #[test]
+    fn air_drop_claim_scalar_round_trips_api_token() {
+        let application_id = test_utils::create_dummy_application_id::<ApplicationAbi>("airdrop");
+        let destination = Account {
+            chain_id: ChainId(CryptoHash::test_hash("destination")),
+            owner: AccountOwner::Address32(CryptoHash::test_hash("owner")),
+        };
+        let signing_key = SigningKey::random(&mut OsRng);
+        let claim = AirDropClaim {
+            signature: test_utils::sign_claim(&signing_key, application_id, destination),
+            destination,
+            api_token: "token-with-quotes-\\\"-and-newline\\n".to_owned(),
+        };
+
+        let value = <AirDropClaim as async_graphql::ScalarType>::to_value(&claim);
+        let parsed = <AirDropClaim as async_graphql::ScalarType>::parse(value)
+            .expect("A serialized claim should parse successfully");
+
+        assert_eq!(parsed, claim);
+    }
+}

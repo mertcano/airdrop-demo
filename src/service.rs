@@ -10,7 +10,7 @@ mod state;
 use std::{str::FromStr, sync::Arc};
 
 use airdrop_demo::{AirDropClaim, Parameters};
-use alloy_primitives::U256;
+use alloy_primitives::{Address, U256};
 use async_graphql::{EmptySubscription, Schema};
 use linera_sdk::{
     abis::fungible, bcs, ensure, http, linera_base_types::WithServiceAbi, serde_json, Service,
@@ -56,7 +56,18 @@ impl Query {
         address: String,
         api_token: String,
     ) -> async_graphql::Result<bool> {
-        let lowercase_address = address.to_lowercase();
+        let address = Address::from_str(&address).map_err(|_| {
+            async_graphql::Error::new("Address must be a valid 20-byte Ethereum address")
+        })?;
+        if api_token
+            .bytes()
+            .any(|byte| matches!(byte, b'\r' | b'\n'))
+        {
+            return Err(async_graphql::Error::new(
+                "API token contains an invalid control character",
+            ));
+        }
+        let lowercase_address = format!("0x{}", hex::encode(address.as_slice()));
 
         let Parameters {
             snapshot_block,

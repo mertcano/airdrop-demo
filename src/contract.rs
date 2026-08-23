@@ -12,6 +12,7 @@ use alloy_primitives::Address;
 use linera_sdk::{
     abis::fungible::{self, Account},
     linera_base_types::{AccountOwner, Amount, WithContractAbi},
+    serde_json,
     views::{RootView, View},
     Contract, ContractRuntime,
 };
@@ -98,8 +99,12 @@ impl Contract for ApplicationContract {
 impl ApplicationContract {
     /// Asserts that an [`Address`] is eligible for an airdrop.
     pub fn assert_eligibility(&mut self, address: &Address, api_token: &str) {
+        let address = serde_json::to_string(&address.to_string())
+            .expect("Ethereum address serialization should be infallible");
+        let api_token = serde_json::to_string(api_token)
+            .expect("API token serialization should be infallible");
         let request = async_graphql::Request::new(format!(
-            r#"query {{ checkEligibility(address: "{address}", apiToken: "{api_token}") }}"#
+            "query {{ checkEligibility(address: {address}, apiToken: {api_token}) }}"
         ));
 
         let application_id = self.runtime.application_id();
